@@ -1,7 +1,7 @@
 variable "project" {
-    description ="project name"
-    type = "string"
-    default="de-portfolio"
+  description = "project name"
+  type        = string
+  default     = "de-portfolio"
 }
 variable "region" {
   description = "AWS region"
