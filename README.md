@@ -1,89 +1,62 @@
 # AWS Data Lake Portfolio
 
-A small portfolio project demonstrating an AWS data-lake workflow: generate sample event data, store it in Amazon S3, transform it with AWS Glue and PySpark, and query the cataloged data with Amazon Athena.
+A learning project that demonstrates a simple AWS data-lake workflow using Amazon S3, AWS Glue, PySpark, the Glue Data Catalog, and Amazon Athena. It includes a synthetic CSV data generator, a reusable transformation function, Terraform infrastructure definitions, and a local PySpark test.
 
-> **Project status:** This is a learning project/prototype, not a production-ready deployment. The Terraform and Makefile currently need fixes before the AWS deployment steps can be run end to end. See [Known gaps](#known-gaps-before-deployment).
+> **Status:** The local sample-data and transformation workflow is provided for experimentation. AWS deployment is not yet verified; see [Current limitations](#current-limitations) before attempting to deploy.
 
-## What it demonstrates
+## Architecture
 
-- Infrastructure as code with Terraform
-- An S3-based raw and curated data layout
-- A PySpark transformation designed to run as an AWS Glue job
-- Glue Data Catalog databases and crawlers
-- An Athena workgroup for querying curated data
-- Synthetic data generation and a local PySpark test
+![Conceptual AWS data lake architecture](docs/AWS%20Data%20Lake%20Portfolio%20Architecture.png)
 
-## Architecture and data flow
-
-![AWS Data Lake Portfolio architecture](docs/AWS%20Data%20Lake%20Portfolio%20Architecture.png)
-
-This is a conceptual overview. The current sample implementation uses generated CSV data and the S3 raw-to-curated path; other source types shown are possible extensions, not implemented integrations.
+The diagram is conceptual. The implemented example focuses on generated CSV data and the S3 raw-to-curated transformation path. Other sources shown in the diagram are potential extensions, not implemented integrations.
 
 ```text
 Synthetic CSV
     |
     v
-Amazon S3: raw/
+Amazon S3 (raw/)
     |
     v
-AWS Glue PySpark job
-  - remove rows missing required fields
-  - parse event timestamps and cast amounts
-  - derive a date column
-  - remove duplicate IDs
+AWS Glue job (PySpark)
+    |  Validate required fields, parse timestamps,
+    |  cast amounts, derive a date partition,
+    |  and remove duplicate IDs
+    v
+Amazon S3 (curated/, Parquet partitioned by dt)
     |
     v
-Amazon S3: curated/ (Parquet, partitioned by date)
-    |
-    v
-Glue Data Catalog -> Amazon Athena
+AWS Glue Data Catalog -> Amazon Athena
 ```
 
-The Terraform configuration also creates an S3 bucket, Glue catalog databases and crawlers, a Glue job, an IAM role, and an Athena workgroup.
+The Terraform files describe an S3 bucket, Glue catalog databases and crawlers, a Glue job and IAM role, and an Athena workgroup.
 
-## Repository layout
+## Repository structure
 
 ```text
 .
-├── data/                       # Generated sample data (not committed)
-├── docs/                       # Project documentation and diagrams
-├── glue_jobs/
-│   └── raw_to_curated.py       # Glue/PySpark transformation job
-├── scripts/
-│   └── generate_sample_data.py # Generates a synthetic CSV
-├── terraform/                  # AWS infrastructure definitions
-├── tests/
-│   └── test_transformations.py # Local transformation test
+├── docs/                 # Conceptual architecture diagram
+├── glue_jobs/            # AWS Glue PySpark job
+├── scripts/              # Synthetic sample-data generator
+├── terraform/            # AWS infrastructure definitions
+├── tests/                # Local transformation tests
+├── data/                 # Generated sample data (not committed)
 ├── Makefile
 └── requirements.txt
 ```
 
-## Requirements
+## Run the local example
 
-### Local development
+### Requirements
 
-- Python 3.9 or later
-- Java compatible with the installed PySpark version
+- Python
+- Java runtime supported by the installed PySpark version
 - `pip`
 
-### AWS deployment (once the known gaps are fixed)
-
-- An AWS account and configured credentials (`aws configure` or an AWS profile)
-- AWS CLI
-- Terraform 1.5 or later
-- Permissions to create S3, AWS Glue, IAM, and Athena resources
-
-AWS resources can incur charges. Review the Terraform plan before applying it, and destroy resources when finished.
-
-## Local setup and tests
-
-From the project directory:
+Create and activate a virtual environment:
 
 ```bash
 python -m venv .venv
 ```
-
-Activate the environment:
 
 ```bash
 # macOS/Linux
@@ -93,7 +66,7 @@ source .venv/bin/activate
 .\.venv\Scripts\Activate.ps1
 ```
 
-Install dependencies, generate the sample CSV, and run tests:
+Install the project dependencies, generate sample data, and run the transformation tests:
 
 ```bash
 python -m pip install -r requirements.txt
@@ -101,50 +74,27 @@ python scripts/generate_sample_data.py
 python -m pytest tests/ -v
 ```
 
-The generator writes `data/sample.csv` with synthetic records. The test exercises the shared `clean_data` transformation locally; it does not deploy or run an AWS Glue job.
+The generator writes 1,000 synthetic records to `data/sample.csv`. The test runs the shared `clean_data` function locally; it does not deploy infrastructure or run an AWS Glue job.
 
 ## AWS deployment
 
-Deployment is not currently verified because of the issues listed below. After fixing them, the intended workflow is:
+Deployment is not currently ready to run end to end. The Terraform configuration and Glue script upload workflow need the fixes listed below before applying infrastructure. AWS resources may incur charges; review all planned changes and clean up resources when finished.
 
-```bash
-cd terraform
-terraform init
-terraform fmt -check
-terraform validate
-terraform plan
-```
+## Current limitations
 
-Review the plan carefully before applying:
+- The AWS provider source in `terraform/main.tf` is misspelled (`hashicrop/aws`); it should be `hashicorp/aws`.
+- `terraform/s3.tf` contains an unterminated string for the `raw/` S3 object key, preventing Terraform from parsing the file.
+- The Glue job expects `scripts/raw_to_curated.py` in S3, but the repository does not currently define a deployment step or Terraform resource to upload it.
+- The Makefile recipes use spaces instead of required tab indentation, and its upload recipe is not valid as written. Do not rely on its targets until they are corrected.
+- The Glue job comment says duplicate IDs keep the latest event, but `dropDuplicates(["id"])` does not guarantee which record is kept.
+- Malformed timestamps or amounts are not explicitly rejected after casting; add validation and tests if this is part of the intended data contract.
 
-```bash
-terraform apply
-```
+Before presenting this as a deployable portfolio, fix these gaps and verify Terraform formatting, initialization, validation, and planning, then test the full Glue-to-Athena workflow in an AWS account.
 
-When finished, remove the resources only if you are sure the bucket contains no data you need:
+## Useful next improvements
 
-```bash
-terraform destroy
-```
-
-## Known gaps before deployment
-
-The current infrastructure should be treated as a draft. In particular:
-
-1. `terraform/main.tf` has a misspelled AWS provider source (`hashicrop/aws`); the provider namespace is `hashicorp/aws`.
-2. `terraform/s3.tf` has an unterminated `raw/` object key, which prevents Terraform from parsing the configuration.
-3. The Glue job references `scripts/raw_to_curated.py` in S3, but no Terraform resource or deployment step uploads the job script.
-4. The Makefile recipe indentation and upload command need correction; its current recipes are not reliable as written.
-5. `clean_data` uses `dropDuplicates(["id"])`, which does not guarantee keeping the latest event for an ID, despite the job's introductory comment. Implement deterministic latest-event selection if that is the intended behavior.
-6. The current test checks that one duplicate ID remains but does not check which event was retained or validate invalid timestamps.
-
-Before sharing this as a deployable portfolio project, fix these items and verify a clean Terraform init/validate/plan and an end-to-end Glue-to-Athena run. Also review IAM permissions, S3 public-access blocking, logging, and resource cleanup.
-
-## Suggested next improvements
-
-- Add a CI workflow to run pytest and `terraform fmt -check` / `terraform validate` on pull requests.
-- Make the data transformation deterministic and add tests for latest-event selection, malformed values, and empty input.
-- Add a schema and a few example Athena queries, plus expected results.
-- Add Terraform outputs or documented commands for uploading data, starting the crawler/job, and querying results.
-- Document cost expectations and cleanup steps once the deployed resources are verified.
-
+1. Make duplicate handling deterministic and test latest-event selection and malformed input.
+2. Correct Terraform and Makefile issues, and add a reliable Glue script upload/deployment step.
+3. Add CI checks for Python tests and Terraform formatting/validation.
+4. Document how to upload data, run crawlers and Glue jobs, and query results in Athena.
+5. Add cost guidance, least-privilege IAM policies, S3 public-access protections, and verified cleanup instructions.
