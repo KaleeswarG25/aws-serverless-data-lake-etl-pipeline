@@ -33,10 +33,10 @@ resource "aws_glue_crawler" "curated_crawler" {
 }
 
 resource "aws_glue_job" "raw_to_curated" {
-  name         = "${local.name_prefix}-raw-to-curated"
-  role_arn     = aws_iam_role.glue_role.arn
-  glue_version = "4.0"
-  worker_type  = "G.1X"
+  name              = "${local.name_prefix}-raw-to-curated"
+  role_arn          = aws_iam_role.glue_role.arn
+  glue_version      = "4.0"
+  worker_type       = "G.1X"
   number_of_workers = 2
 
   command {
@@ -45,9 +45,9 @@ resource "aws_glue_job" "raw_to_curated" {
   }
 
   default_arguments = {
-    "--JOB_NAME"          = "${local.name_prefix}-raw-to-curated"
-    "--RAW_PATH"          = "s3://${aws_s3_bucket.lake.id}/raw/"
-    "--CURATED_PATH"      = "s3://${aws_s3_bucket.lake.id}/curated/"
+    "--JOB_NAME"                         = "${local.name_prefix}-raw-to-curated"
+    "--RAW_PATH"                         = "s3://${aws_s3_bucket.lake.id}/raw/"
+    "--CURATED_PATH"                     = "s3://${aws_s3_bucket.lake.id}/curated/"
     "--enable-continuous-cloudwatch-log" = "true"
   }
 
