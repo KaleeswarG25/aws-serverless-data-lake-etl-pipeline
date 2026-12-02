@@ -1,5 +1,9 @@
-import sys, os
+import os
+import sys
+from datetime import datetime
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+os.environ["PYSPARK_PYTHON"] = sys.executable
 
 import pytest
 from pyspark.sql import SparkSession
@@ -25,6 +29,20 @@ def test_clean_data_drops_nulls_and_dupes(spark):
     result = clean_data(df)
 
     ids = [r["id"] for r in result.collect()]
-    assert set(ids) == {"1"}              # only id=1 survives
+    assert set(ids) == {"1"}
     assert result.count() == 1
-    assert "dt" in result.columns         # date partition derived
+    row = result.first()
+    assert row["event_ts"] == datetime(2024, 1, 2)
+    assert row["amount"] == 15.0
+    assert row["dt"].isoformat() == "2024-01-02"
+
+
+def test_clean_data_drops_invalid_timestamp_and_amount(spark):
+    df = spark.createDataFrame([
+        ("1", "not-a-timestamp", "cust_a", "10.0", "A"),
+        ("2", "2024-01-01T00:00:00", "cust_b", "not-a-number", "B"),
+    ], ["id", "event_ts", "customer", "amount", "product"])
+
+    result = clean_data(df)
+
+    assert result.count() == 0
